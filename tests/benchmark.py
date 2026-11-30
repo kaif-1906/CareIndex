@@ -12,10 +12,16 @@ import os
 import random
 import sqlite3
 import statistics
+import sys
 import tempfile
 import time
 
-from loader import SCHEMA_PATH
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+from loader import SCHEMA_PATH  # noqa: E402
 
 TERM = "itching"
 INDEXED_SQL = """SELECT d.disease_id FROM DISEASE_SYMPTOM ds
@@ -90,10 +96,10 @@ def main():
 
     results = [benchmark(args.db, args.runs, "real CareIndex dataset")]
     if args.synthetic:
-        tmp = os.path.join(tempfile.mkdtemp(), "synthetic.db")
-        build_synthetic(tmp)
-        results.append(benchmark(tmp, max(20, args.runs // 10), "synthetic, about 1M links"))
-        os.remove(tmp)
+        with tempfile.TemporaryDirectory(prefix="engine3_bench_") as tmp_dir:
+            tmp = os.path.join(tmp_dir, "synthetic.db")
+            build_synthetic(tmp)
+            results.append(benchmark(tmp, max(20, args.runs // 10), "synthetic, about 1M links"))
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
     print(json.dumps(results, indent=2))

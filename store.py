@@ -1,18 +1,11 @@
-"""Stage 5 and 7: read-only retrieval API for Engine 03 (Medical Knowledge Store).
 
-Integration contract (for Engine 01 ranking and Engine 04 HTTP/JSON):
-  * disease_id is the integer primary key; every method returns JSON-serialisable data.
-  * Unknown disease            -> DiseaseNotFound
-  * Bad input (e.g. id = "x")  -> InvalidInput
-  * Database missing           -> StoreUnavailable
-  * Other SQLite failure       -> StoreError
-  The engine never invents content: a missing diet entry is returned as None.
-  Every caller value is bound as a SQL parameter (NFR5).
-"""
 import sqlite3
 from pathlib import Path
 
-from normalize import normalize_symptom
+try:
+    from .normalize import normalize_symptom
+except ImportError:
+    from normalize import normalize_symptom
 
 DISCLAIMER = "General information only. This is not a diagnosis or medical advice; consult a doctor."
 MAX_RESULTS = 50
@@ -74,12 +67,33 @@ class KnowledgeStore:
         return self._fetch(
             "SELECT symptom_id, symptom_name, display_name, weight FROM SYMPTOM ORDER BY display_name")
 
+    def get_vocabulary(self):
+        """Return canonical symptoms and synonym map for Engine 1."""
+        symptoms = [
+            row["symptom_name"]
+            for row in self._fetch("SELECT symptom_name FROM SYMPTOM ORDER BY symptom_name")
+        ]
+        syn_rows = self._fetch(
+            "SELECT syn.synonym_text, s.symptom_name "
+            "FROM SYNONYM syn JOIN SYMPTOM s ON s.symptom_id = syn.symptom_id "
+            "ORDER BY syn.synonym_text"
+        )
+        synonyms = {row["synonym_text"]: row["symptom_name"] for row in syn_rows}
+        return {"symptoms": symptoms, "synonyms": synonyms}
+
     def find_symptoms(self, query, limit=10):
         """Autocomplete for FR1: prefix matches first, then substring matches."""
         needle = normalize_symptom(query or "")
         if not needle:
             return []
-        limit = max(1, min(int(limit), MAX_RESULTS))
+        if isinstance(limit, bool):
+            raise InvalidInput("limit must be an integer")
+        if not isinstance(limit, int):
+            try:
+                limit = int(limit)
+            except (TypeError, ValueError) as exc:
+                raise InvalidInput("limit must be an integer") from exc
+        limit = max(1, min(limit, MAX_RESULTS))
         esc = _escape_like(needle)
         return self._fetch(
             "SELECT symptom_id, symptom_name, display_name FROM SYMPTOM "
@@ -119,14 +133,20 @@ class KnowledgeStore:
             raise DiseaseNotFound(f"no disease named {name!r}")
         return rows[0]
 
+    def list_diseases(self):
+        return self._fetch("SELECT disease_id, name FROM DISEASE ORDER BY disease_id")
+
     def get_disease_summaries(self, disease_ids):
         """Names for a list of ids, e.g. the ranked output of Engine 01."""
         ids = [self._disease_id(i) for i in disease_ids]
         if not ids:
             return []
-        placeholders = ",".join("?" * len(ids))
-        return self._fetch(
-            f"SELECT disease_id, name FROM DISEASE WHERE disease_id IN ({placeholders})", ids)
+        unique_ids = list(dict.fromkeys(ids))
+        placeholders = ",".join("?" * len(unique_ids))
+        rows = self._fetch(
+            f"SELECT disease_id, name FROM DISEASE WHERE disease_id IN ({placeholders})", unique_ids)
+        by_id = {row["disease_id"]: row for row in rows}
+        return [by_id[i] for i in unique_ids if i in by_id]
 
     def get_disease_symptoms(self, disease_id):
         did = self._disease_id(disease_id)

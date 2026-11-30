@@ -6,7 +6,7 @@
     "term": "itching",
     "runs": 300,
     "indexed_lookup": {
-      "median_ms": 0.013,
+      "median_ms": 0.0167,
       "plan": [
         "SEARCH s USING COVERING INDEX sqlite_autoindex_SYMPTOM_1 (symptom_name=?)",
         "SEARCH ds USING INDEX idx_disease_symptom_symptom (symptom_id=?)",
@@ -14,14 +14,14 @@
       ]
     },
     "like_scan": {
-      "median_ms": 0.0497,
+      "median_ms": 0.0954,
       "plan": [
         "SCAN ds",
         "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
         "SEARCH d USING INTEGER PRIMARY KEY (rowid=?)"
       ]
     },
-    "speedup": 3.8
+    "speedup": 5.7
   },
   {
     "label": "synthetic, about 1M links",
@@ -30,7 +30,7 @@
     "term": "itching",
     "runs": 30,
     "indexed_lookup": {
-      "median_ms": 0.0393,
+      "median_ms": 0.0801,
       "plan": [
         "SEARCH s USING COVERING INDEX sqlite_autoindex_SYMPTOM_1 (symptom_name=?)",
         "SEARCH ds USING INDEX idx_disease_symptom_symptom (symptom_id=?)",
@@ -38,13 +38,13 @@
       ]
     },
     "like_scan": {
-      "median_ms": 1294.6886,
+      "median_ms": 1814.7449,
       "plan": [
         "SCAN ds",
         "SEARCH s USING INTEGER PRIMARY KEY (rowid=?)",
         "SEARCH d USING INTEGER PRIMARY KEY (rowid=?)"
       ]
     },
-    "speedup": 32943.7
+    "speedup": 22656.0
   }
 ]

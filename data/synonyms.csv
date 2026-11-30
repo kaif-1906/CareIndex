@@ -1,0 +1,29 @@
+synonym,canonical_symptom
+high temperature,high_fever
+fever,high_fever
+elevated temperature,high_fever
+shortness of breath,breathlessness
+difficulty breathing,breathlessness
+dyspnea,breathlessness
+tiredness,fatigue
+exhaustion,fatigue
+throwing up,vomiting
+diarrhea,diarrhoea
+loose stools,diarrhoea
+stomach ache,stomach_pain
+tummy pain,abdominal_pain
+belly ache,belly_pain
+rash,skin_rash
+sore throat,throat_irritation
+cold hands and feet,cold_hands_and_feets
+swollen extremities,swollen_extremeties
+yellow eyes,yellowing_of_eyes
+yellow skin,yellowish_skin
+rapid heart rate,fast_heart_rate
+blurry vision,blurred_and_distorted_vision
+blurred vision,blurred_and_distorted_vision
+vertigo,spinning_movements
+body ache,muscle_pain
+itchiness,itching
+pruritus,itching
+loss of appetite,loss_of_appetite

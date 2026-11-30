@@ -14,7 +14,7 @@ from normalize import canonical_disease, normalize_symptom  # noqa: E402
 from store import (DiseaseNotFound, InvalidInput, KnowledgeStore,  # noqa: E402
                    StoreError, StoreUnavailable)
 
-DATA_DIR = os.environ.get("CAREINDEX_DATA_DIR", "/mnt/user-data/uploads")
+DATA_DIR = os.environ.get("CAREINDEX_DATA_DIR", os.path.join(ROOT, "data"))
 
 
 class DataPreparationTests(unittest.TestCase):
@@ -123,6 +123,13 @@ class BuiltDatabaseTests(unittest.TestCase):
         names = [s["symptom_name"] for s in self.store.find_symptoms("fev")]
         self.assertIn("high_fever", names)
         self.assertEqual(self.store.find_symptoms("   "), [])
+        for bad_limit in ["abc", None, True]:
+            with self.subTest(limit=bad_limit), self.assertRaises(InvalidInput):
+                self.store.find_symptoms("fev", limit=bad_limit)
+
+    def test_disease_summaries_preserve_order(self):
+        summaries = self.store.get_disease_summaries([31, 5, 31, 12])
+        self.assertEqual([s["disease_id"] for s in summaries], [31, 5, 12])
 
     def test_resolve_symptoms(self):
         result = self.store.resolve_symptoms(["High Fever", "zzz not real", "high_fever"])

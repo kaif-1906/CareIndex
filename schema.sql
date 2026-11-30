@@ -35,3 +35,10 @@ CREATE TABLE IF NOT EXISTS GUIDANCE (
     precaution_4   TEXT,
     diet_guidance  TEXT
 );
+
+-- Canonical synonym map (load-time normalised synonyms -> canonical SYMPTOM).
+CREATE TABLE IF NOT EXISTS SYNONYM (
+    synonym_text  TEXT    PRIMARY KEY,
+    symptom_id    INTEGER NOT NULL REFERENCES SYMPTOM(symptom_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_synonym_symptom ON SYNONYM(symptom_id);

@@ -14,11 +14,15 @@ import os
 import sqlite3
 from dataclasses import asdict, dataclass, field
 
-from normalize import canonical_disease, display_symptom, normalize_symptom
+try:
+    from .normalize import canonical_disease, display_symptom, normalize_symptom
+except ImportError:
+    from normalize import canonical_disease, display_symptom, normalize_symptom
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA_PATH = os.path.join(HERE, "schema.sql")
 DEFAULT_DIET = os.path.join(HERE, "data", "diet_guidance_DRAFT.csv")
+DEFAULT_SYNONYMS = os.path.join(HERE, "data", "synonyms.csv")
 MAX_PRECAUTIONS = 4
 WEIGHT_RANGE = (1, 7)
 
@@ -27,6 +31,7 @@ WEIGHT_RANGE = (1, 7)
 class LoadReport:
     diseases: int = 0
     symptoms: int = 0
+    synonyms: int = 0
     disease_symptom_links: int = 0
     duplicate_rows_skipped: int = 0
     symptoms_without_weight: int = 0
@@ -115,7 +120,40 @@ def _parse_by_disease(path, report):
     return out
 
 
-def build(data_dir, out_path, diet_path=DEFAULT_DIET):
+def _parse_synonyms(path, valid_symptoms, report):
+    """Return {normalised_synonym: canonical_symptom} validating every row."""
+    if not path or not os.path.isfile(path):
+        return {}
+    synonyms = {}
+    fname = os.path.basename(path)
+    for line_no, row in enumerate(_read_rows(path)[1:], start=2):
+        if not any(cell.strip() for cell in row):
+            continue
+        if len(row) < 2:
+            report.rejected.append({"file": fname, "line": line_no, "reason": "missing synonym or canonical symptom"})
+            continue
+        syn = normalize_symptom(row[0])
+        canon = normalize_symptom(row[1])
+        if not syn or not canon:
+            report.rejected.append({"file": fname, "line": line_no, "reason": "empty synonym or canonical symptom"})
+            continue
+        if canon not in valid_symptoms:
+            report.rejected.append({"file": fname, "line": line_no, "reason": f"unknown canonical symptom {canon!r}"})
+            continue
+        if syn == canon:
+            # Identity mapping is redundant; skip quietly or keep out of SYNONYM table.
+            continue
+        if syn in valid_symptoms:
+            report.rejected.append({"file": fname, "line": line_no, "reason": f"synonym {syn!r} collides with canonical symptom"})
+            continue
+        if syn in synonyms:
+            report.rejected.append({"file": fname, "line": line_no, "reason": f"duplicate synonym {syn!r}"})
+            continue
+        synonyms[syn] = canon
+    return synonyms
+
+
+def build(data_dir, out_path, diet_path=DEFAULT_DIET, synonyms_path=None):
     report = LoadReport()
     diseases = _parse_dataset(os.path.join(data_dir, "dataset.csv"), report)
     if not diseases:
@@ -126,6 +164,10 @@ def build(data_dir, out_path, diet_path=DEFAULT_DIET):
     diet = _parse_by_disease(diet_path, report)
 
     all_symptoms = sorted({s for syms in diseases.values() for s in syms})
+    if synonyms_path is None:
+        candidate_syn = os.path.join(data_dir, "synonyms.csv")
+        synonyms_path = candidate_syn if os.path.isfile(candidate_syn) else DEFAULT_SYNONYMS
+    synonyms = _parse_synonyms(synonyms_path, set(all_symptoms), report)
     unused = sorted(set(weights) - set(all_symptoms))
     if unused:
         report.warnings.append(f"severity file lists symptoms not in dataset (ignored): {unused}")
@@ -183,6 +225,12 @@ def build(data_dir, out_path, diet_path=DEFAULT_DIET):
                     "INSERT INTO GUIDANCE (disease_id, precaution_1, precaution_2, precaution_3, precaution_4, diet_guidance) "
                     "VALUES (?, ?, ?, ?, ?, ?)",
                     (disease_id, *prec, diet_text))
+
+            for syn, canon in sorted(synonyms.items()):
+                conn.execute(
+                    "INSERT INTO SYNONYM (synonym_text, symptom_id) VALUES (?, ?)",
+                    (syn, symptom_ids[canon]))
+                report.synonyms += 1
         conn.close()
         os.replace(tmp, out_path)  # atomic publish
     except Exception:
